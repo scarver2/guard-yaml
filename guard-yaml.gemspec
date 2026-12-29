@@ -28,6 +28,7 @@ Gem::Specification.new do |gem|
   gem.require_paths = ["lib"]
 
   gem.add_dependency "guard", ">= 2.18", "< 3"
+  gem.add_dependency "unicode-display_width", "~> 3.1"
 
   gem.add_development_dependency "rake", "~> 13.2"
   gem.add_development_dependency "minitest", "~> 5.25"

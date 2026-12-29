@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "unicode/display_width"
+
 module Guard
   module YamlSupport
     class DiagnosticFormatter
@@ -38,18 +40,24 @@ module Guard
       def caret_padding(source_line, column)
         return "" unless column&.positive?
 
-        characters = source_line.each_char.take(column - 1).join
-        expand_tabs(characters).each_char.map { " " }.join
+        # Psych counts codepoints, but the caret needs terminal columns.
+        prefix = source_line[0, column - 1]
+        " " * display_width(expand_tabs(prefix))
       end
 
       def expand_tabs(text)
-        column = 0
+        return text unless text.include?("\t")
 
-        text.each_char.with_object(+"") do |character, expanded|
-          width = (character == "\t") ? TAB_WIDTH - (column % TAB_WIDTH) : 1
-          expanded << ((character == "\t") ? " " * width : character)
-          column += width
-        end
+        parts = text.split("\t", -1)
+        tail = parts.pop
+        # Each part starts at a tab stop.
+        parts.map do |part|
+          part + " " * (TAB_WIDTH - display_width(part) % TAB_WIDTH)
+        end.join + tail
+      end
+
+      def display_width(text)
+        Unicode::DisplayWidth.of(text, emoji: :rgi)
       end
     end
   end

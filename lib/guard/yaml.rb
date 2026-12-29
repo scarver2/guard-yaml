@@ -81,7 +81,12 @@ module Guard
       return unless line_number&.positive?
 
       file.rewind
-      file.each_line.with_index(1).find { |_, index| index == line_number }&.first&.chomp
+      line = file.each_line.with_index(1).find { |_, index| index == line_number }&.first
+      return unless line&.valid_encoding?
+
+      # Rewinding also brings back the BOM skipped when opening the file.
+      line = line.delete_prefix("\uFEFF") if line_number == 1
+      line.chomp
     rescue EncodingError, IOError, SystemCallError
       nil
     end

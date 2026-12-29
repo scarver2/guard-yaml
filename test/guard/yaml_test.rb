@@ -36,6 +36,73 @@ class GuardYamlTest < Minitest::Test
     end
   end
 
+  def test_accepts_utf8_with_and_without_a_bom_and_final_newline
+    ["---\n名前: 👩‍💻\n", "\uFEFF---\r\n名前: Cafe\u0301"].each do |yaml|
+      with_yaml(yaml) do |path|
+        result, messages = run_plugin([path])
+
+        assert_equal :passed, result
+        assert_empty messages[:error]
+      end
+    end
+  end
+
+  def test_omits_the_bom_from_the_first_source_line
+    with_yaml("\uFEFFπ: [broken\r\n") do |path|
+      result, messages = run_plugin([path])
+      output = messages[:error].first
+
+      assert_nil result
+      assert_includes output, "#{path}:1:4:"
+      assert_includes output, "  1 | π: [broken\n    |    ^"
+    end
+  end
+
+  def test_aligns_the_caret_after_emoji_and_combining_characters
+    with_yaml("---\r\n👩‍💻e\u0301: [broken") do |path|
+      result, messages = run_plugin([path])
+      output = messages[:error].first
+
+      assert_nil result
+      assert_includes output, "#{path}:2:8:"
+      assert_includes output, "  2 | 👩‍💻e\u0301: [broken\n    |      ^"
+    end
+  end
+
+  def test_expands_tabs_at_display_columns_in_unicode_source
+    with_yaml("名:\t[broken\n") do |path|
+      result, messages = run_plugin([path])
+      output = messages[:error].first
+
+      assert_nil result
+      assert_includes output, "#{path}:1:4:"
+      assert_includes output, "  1 | 名: [broken\n    |     ^"
+    end
+  end
+
+  def test_invalid_utf8_reports_the_path_without_emitting_invalid_bytes
+    Dir.mktmpdir("guard-yaml") do |directory|
+      path = File.join(directory, "設定.yml")
+      File.binwrite(path, "name: \xFF\n")
+      result, messages = run_plugin([path])
+
+      assert_nil result
+      assert_includes messages[:error].first, path
+      assert_predicate messages[:error].first, :valid_encoding?
+      assert_equal "Checked 1 YAML file: 0 valid, 1 invalid.", messages[:error].last
+    end
+  end
+
+  def test_reports_a_very_long_final_line_without_a_newline
+    line = "items: [" + "x" * 8192
+    with_yaml(line) do |path|
+      result, messages = run_plugin([path])
+
+      assert_nil result
+      assert_includes messages[:error].first, "  1 | #{line}\n    |        ^"
+    end
+  end
+
   def test_invalid_yaml_reports_a_syntax_error
     with_yaml("---\nitems: [one, two\n") do |path|
       result, messages = run_plugin([path])
